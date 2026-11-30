@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum PurchaseStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+enum StockItemType {
+  MATERIAL
+  PACKAGING
+  TOOL
+}
+
+enum MovementType {
+  PURCHASE_IN
+  ADJUSTMENT
+  PRODUCTION_OUT
+  SALE_OUT
+}
+
+model SupplierStore {
+  id        Int        @id @default(autoincrement())
+  name      String
+  url       String?
+  notes     String?
+  purchases Purchase[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Material {
+  id         Int      @id @default(autoincrement())
+  sku        String   @unique
+  name       String?
+  category   String?
+  kind       String?
+  shape      String?
+  finish     String?
+  color      String?
+  size       String?
+  unit       String   @default("шт")
+  stockQty   Decimal  @default(0)
+  avgCost    Decimal  @default(0)
+  notes      String?
+  photoUrl   String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  purchaseLines      PurchaseLine[]
+  movements          InventoryMovement[]
+  templateComponents ProductTemplateComponent[]
+  productComponents  ProductComponent[]
+}
+
+model Purchase {
+  id            Int            @id @default(autoincrement())
+  number        String         @unique
+  supplierId    Int?
+  supplier      SupplierStore? @relation(fields: [supplierId], references: [id])
+  purchaseDate  DateTime
+  status        PurchaseStatus @default(DRAFT)
+  deliveryTotal Decimal        @default(0)
+  subtotal      Decimal        @default(0)
+  total         Decimal        @default(0)
+  comment       String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  isArchived    Boolean        @default(false)
+
+  lines PurchaseLine[]
+}
+
+model PurchaseLine {
+  id             Int           @id @default(autoincrement())
+  purchaseId     Int
+  purchase       Purchase      @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  itemType       StockItemType @default(MATERIAL)
+  materialId     Int?
+  material       Material?     @relation(fields: [materialId], references: [id])
+
+  nameSnapshot   String
+  qty            Decimal
+  unit           String        @default("шт")
+  unitPrice      Decimal
+  lineSubtotal   Decimal
+  deliveryShare  Decimal       @default(0)
+  landedTotal    Decimal       @default(0)
+  landedUnitCost Decimal       @default(0)
+}
+
+model InventoryMovement {
+  id         Int           @id @default(autoincrement())
+  itemType   StockItemType
+  materialId Int?
+  material   Material?     @relation(fields: [materialId], references: [id])
+
+  type       MovementType
+  qty        Decimal
+  unitCost   Decimal       @default(0)
+  totalCost  Decimal       @default(0)
+
+  sourceType String?
+  sourceId   Int?
+  note       String?
+  createdAt  DateTime      @default(now())
+}
+
+model ProductTemplate {
+  id               Int      @id @default(autoincrement())
+  sku              String?  @unique
+  name             String
+  description      String?
+  laborCost        Decimal  @default(0)
+  amortizationCost Decimal  @default(0)
+  markupPct        Decimal  @default(0)
+  isArchived       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  components ProductTemplateComponent[]
+  products   Product[]
+}
+
+model ProductTemplateComponent {
+  id         Int             @id @default(autoincrement())
+  templateId Int
+  template   ProductTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  materialId Int
+  material   Material        @relation(fields: [materialId], references: [id])
+  qty        Decimal
+}
+
+enum ProductStatus {
+  IDEA
+  IN_PROGRESS
+  READY
+  SOLD
+  ARCHIVED
+}
+
+model Product {
+  id                Int           @id @default(autoincrement())
+  sku               String?       @unique
+  name              String
+  description       String?
+  templateId        Int?
+  template          ProductTemplate? @relation(fields: [templateId], references: [id])
+  status            ProductStatus @default(IDEA)
+  laborCost         Decimal       @default(0)
+  amortizationCost  Decimal       @default(0)
+  markupPct         Decimal       @default(0)
+  salePrice         Decimal       @default(0)
+  costSnapshotTotal Decimal?
+  costSnapshotAt    DateTime?
+  costSnapshotData  String?
+  isArchived        Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  components ProductComponent[]
+  saleItems  SaleItem[]
+}
+
+model ProductComponent {
+  id               Int      @id @default(autoincrement())
+  productId        Int
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  materialId       Int
+  material         Material @relation(fields: [materialId], references: [id])
+  qty              Decimal
+  unitCostSnapshot Decimal  @default(0)
+  lineCostSnapshot Decimal  @default(0)
+}
+
+enum SaleStatus {
+  DRAFT
+  PAID
+  SHIPPED
+  COMPLETED
+  CANCELLED
+  RETURNED
+}
+
+model Sale {
+  id              Int        @id @default(autoincrement())
+  number          String     @unique
+  saleDate        DateTime
+  customerName    String?
+  channel         String?
+  status          SaleStatus @default(DRAFT)
+  discountAmount  Decimal    @default(0)
+  shippingCharged Decimal    @default(0)
+  shippingPaid    Decimal    @default(0)
+  platformFee     Decimal    @default(0)
+  otherExpenses   Decimal    @default(0)
+  totalRevenue    Decimal    @default(0)
+  totalCost       Decimal    @default(0)
+  profit          Decimal    @default(0)
+  notes           String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  items SaleItem[]
+}
+
+model SaleItem {
+  id                Int      @id @default(autoincrement())
+  saleId            Int
+  sale              Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId         Int?
+  product           Product? @relation(fields: [productId], references: [id])
+  nameSnapshot      String
+  skuSnapshot       String?
+  qty               Decimal  @default(1)
+  salePrice         Decimal  @default(0)
+  costPriceSnapshot Decimal  @default(0)
+  lineRevenue       Decimal  @default(0)
+  lineCost          Decimal  @default(0)
+  lineProfit        Decimal  @default(0)
+}
