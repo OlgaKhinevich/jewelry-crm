@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, h, onMounted, ref } from 'vue'
   import {
-    NButton, NCard, NDataTable, NForm, NFormItem, NInput, NModal, NSelect, NSpace, type DataTableColumns,
+    NButton, NCard, NDataTable, NForm, NFormItem, NInput, NInputNumber, NModal, NSelect, NSpace, type DataTableColumns,
   } from 'naive-ui'
   import { archiveMaterial, createMaterial, getMaterials, updateMaterial, uploadMaterialPhoto } from '../entities/material/api'
   import { colorOptions, generateMaterialSku, getCategoryOptions, getFinishOptions, getShapeOptions, materialKindOptions, unitOptions } from '../entities/material/sku'
@@ -25,6 +25,8 @@
   const sizeUnit = ref('мм')
   const sizeUnitOptions = ['мм', 'см', 'м'].map((v) => ({ label: v, value: v }))
 
+   const editingAvgCost = ref<number | null>(null)
+
   function parseSize(size: string | null | undefined) {
     if (!size) return { value: '', unit: 'мм' }
     const m = size.trim().match(/^([\d.,]+)\s*(.*)$/)
@@ -41,7 +43,9 @@
   }
 
   const emptyForm = (): CreateMaterialDto => ({
-    sku: '', name: '', kind: '', category: '', shape: '', finish: '', color: '', size: '', unit: 'шт', notes: '', photoUrl: '',
+    sku: '', name: '', kind: '', category: '', shape: '', finish: '', color: '', size: '',
+    unit: 'шт', notes: '', photoUrl: '',
+    resourceQty: null,
   })
   const form = ref<CreateMaterialDto>(emptyForm())
 
@@ -64,12 +68,15 @@
 
   function openCreate() {
     editingId.value = null
+    editingAvgCost.value = null
     form.value = emptyForm()
     sizeValue.value = ''; sizeUnit.value = 'мм'
     showModal.value = true
   }
+
   function openEdit(row: Material) {
     editingId.value = row.id
+    editingAvgCost.value = Number(row.avgCost) || null
     form.value = {
       sku: row.sku, name: row.name ?? '', kind: row.kind ?? '', category: row.category ?? '',
       shape: row.shape ?? '', color: row.color ?? '', size: row.size ?? '', unit: row.unit,
@@ -113,6 +120,7 @@
       size: form.value.size || null,
       notes: form.value.notes || null,
       photoUrl: form.value.photoUrl || null,
+      resourceQty: form.value.resourceQty || null,
     }
 
     try {
@@ -266,6 +274,25 @@
 
         <n-form-item label="Единица учёта остатка">
           <n-select v-model:value="form.unit" :options="unitOptions" filterable tag clearable />
+        </n-form-item>
+
+        <n-form-item label="Хватает на (изделий)">
+          <div style="width: 100%">
+            <n-input-number
+              v-model:value="form.resourceQty"
+              :min="1"
+              clearable
+              placeholder="напр. 500 — для инструментов и расходников"
+              style="width: 100%"
+            />
+            <div
+              v-if="form.resourceQty && editingAvgCost"
+              style="font-size: 12px; opacity: 0.7; margin-top: 4px"
+            >
+              ≈ {{ (editingAvgCost / form.resourceQty).toFixed(2) }} ₽ на изделие
+              (средняя цена {{ editingAvgCost.toFixed(2) }} ₽)
+            </div>
+          </div>
         </n-form-item>
 
         <n-form-item label="Размер / характеристика">

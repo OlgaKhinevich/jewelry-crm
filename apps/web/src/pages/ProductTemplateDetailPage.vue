@@ -4,8 +4,8 @@
   import {
     NButton, NCard, NForm, NFormItem, NInput, NInputNumber, NSelect, NSpace,
   } from 'naive-ui'
-  import { getMaterials } from '../entities/material/api'
-  import type { Material } from '../entities/material/types'
+  import { fetchAutoCost, getMaterials } from '../entities/material/api'
+  import type { AutoCostItem, Material } from '../entities/material/types'
   import {
     createProductTemplate,
     getProductTemplate,
@@ -140,6 +140,11 @@
     }
   }
 
+  const autoCost = ref<{ items: AutoCostItem[]; total: number }>({ items: [], total: 0 })
+  onMounted(async () => {
+    autoCost.value = await fetchAutoCost()
+  })
+
   onMounted(load)
 </script>
 
@@ -173,8 +178,16 @@
           <n-form-item label="Стоимость работы, ₽" style="width: 200px">
             <n-input-number v-model:value="form.laborCost" :min="0" style="width: 100%" />
           </n-form-item>
-          <n-form-item label="Амортизация/накладные, ₽" style="width: 220px">
-            <n-input-number v-model:value="form.amortizationCost" :min="0" style="width: 100%" />
+          <n-form-item>
+            <n-alert type="info" :bordered="false" style="margin-bottom: 12px">
+              Амортизация инструментов и расходников (авто):
+              <b>{{ autoCost.total.toFixed(2) }} ₽/изделие</b>
+              <div style="font-size: 12px; opacity: 0.75">
+                <span v-for="i in autoCost.items" :key="i.id">
+                  {{ i.name }} — {{ i.perProduct.toFixed(2) }} ₽<br />
+                </span>
+              </div>
+            </n-alert>
           </n-form-item>
           <n-form-item label="Наценка, %" style="width: 160px">
             <n-input-number v-model:value="form.markupPct" :min="0" style="width: 100%" />

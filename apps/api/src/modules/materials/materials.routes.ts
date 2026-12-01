@@ -73,10 +73,29 @@ export async function materialsRoutes(app: FastifyInstance) {
   app.delete('/:id', async (request) => {
     const { id } = request.params as { id: string };
 
-    // Мягкое удаление: архивируем, чтобы не ломать историю закупок
     return prisma.material.update({
       where: { id: Number(id) },
       data: { isArchived: true },
     });
   });
+
+  app.get('/auto-cost', async () => {
+    const materials = await prisma.material.findMany({
+      where: { isArchived: false, resourceQty: { not: null } },
+    })
+
+    const items = materials
+      .filter((m) => (m.resourceQty ?? 0) > 0)
+      .map((m) => ({
+        id: m.id,
+        name: [m.name, m.kind, m.size].filter(Boolean).join(' · ') || m.sku,
+        kind: m.kind,
+        avgCost: Number(m.avgCost),
+        resourceQty: m.resourceQty,
+        perProduct: Number((Number(m.avgCost) / (m.resourceQty as number)).toFixed(2)),
+      }))
+
+    const total = Number(items.reduce((sum, i) => sum + i.perProduct, 0).toFixed(2))
+    return { items, total }
+  })
 }

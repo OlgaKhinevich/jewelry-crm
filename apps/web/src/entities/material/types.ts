@@ -9,6 +9,7 @@ export interface Material {
   color: string | null
   size: string | null
   unit: string
+  resourceQty?: number | null
   stockQty: number
   avgCost: number
   notes: string | null
@@ -30,4 +31,13 @@ export interface CreateMaterialDto {
   unit: string
   notes?: string | null
   photoUrl?: string | null
+  resourceQty?: number | null
+}
+export interface AutoCostItem {
+  id: number
+  name: string
+  kind: string | null
+  avgCost: number
+  resourceQty: number
+  perProduct: number
 }

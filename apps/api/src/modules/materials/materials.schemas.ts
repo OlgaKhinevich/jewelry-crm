@@ -10,6 +10,7 @@ export const createMaterialSchema = z.object({
   color: z.string().optional().nullable(),
   size: z.string().optional().nullable(),
   unit: z.string().min(1).default('шт'),
+  resourceQty: z.number().int().positive().optional().nullable(),
   notes: z.string().optional().nullable(),
   photoUrl: z.string().optional().nullable(),
 })

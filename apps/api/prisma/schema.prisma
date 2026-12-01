@@ -55,6 +55,7 @@ model Material {
   isArchived Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  resourceQty Int? // на сколько изделий хватает (инструменты, редкие расходники)
 
   purchaseLines      PurchaseLine[]
   movements          InventoryMovement[]

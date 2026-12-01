@@ -1,5 +1,5 @@
 import { api } from '../../shared/api/client'
-import type { CreateMaterialDto, Material } from './types'
+import type { AutoCostItem, CreateMaterialDto, Material } from './types'
 
 export async function getMaterials() {
   const { data } = await api.get<Material[]>('/materials')
@@ -26,4 +26,9 @@ export async function uploadMaterialPhoto(file: File) {
   form.append('file', file)
   const { data } = await api.post<{ url: string }>('/uploads', form)
   return data.url
+}
+
+export async function fetchAutoCost(): Promise<{ items: AutoCostItem[]; total: number }> {
+  const { data } = await api.get('/materials/auto-cost')
+  return data
 }
