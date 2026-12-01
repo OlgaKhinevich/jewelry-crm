@@ -1,6 +1,11 @@
 import { api } from '../../shared/api/client'
 import type { Purchase, SavePurchaseDto } from './types'
 
+export interface SupplierOption {
+  id: number
+  name: string
+}
+
 export async function getPurchases() {
   const { data } = await api.get<Purchase[]>('/purchases')
   return data
@@ -40,5 +45,18 @@ export async function archivePurchase(id: number, isArchived = true) {
 
 export async function deletePurchase(id: number) {
   const { data } = await api.delete(`/purchases/${id}`)
+  return data
+}
+
+export async function fetchSuppliers(): Promise<SupplierOption[]> {
+  const { data } = await api.get('/suppliers')
+  return data
+}
+
+export async function updatePurchaseSupplier(
+  id: number,
+  payload: { supplierId?: number | null; supplierName?: string | null },
+) {
+  const { data } = await api.patch(`/purchases/${id}/supplier`, payload)
   return data
 }

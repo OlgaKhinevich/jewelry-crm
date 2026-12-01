@@ -8,6 +8,20 @@ import {
   updatePurchase,
 } from './purchases.service'
 
+
+async function resolveSupplierId(
+  supplierId?: number | null,
+  supplierName?: string | null,
+): Promise<number | null> {
+  if (supplierId) return supplierId
+  const name = supplierName?.trim()
+  if (!name) return null
+  const existing = await prisma.supplierStore.findFirst({ where: { name } })
+  if (existing) return existing.id
+  const created = await prisma.supplierStore.create({ data: { name } })
+  return created.id
+}
+
 export async function purchasesRoutes(app: FastifyInstance) {
   app.get('/', async (request) => {
     const { includeArchived } = request.query as { includeArchived?: string }
@@ -32,8 +46,21 @@ export async function purchasesRoutes(app: FastifyInstance) {
   app.post('/', async (request, reply) => {
     const parsed = savePurchaseSchema.safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ errors: parsed.error.flatten() })
+
+    const { supplierId, supplierName, ...rest } = parsed.data
+    const resolvedSupplierId = await resolveSupplierId(supplierId, supplierName)
+
     try {
-      return reply.code(201).send(await createPurchase(parsed.data))
+      const purchase = await createPurchase(rest)
+      if (resolvedSupplierId) {
+        const saved = await prisma.purchase.update({
+          where: { id: purchase.id },
+          data: { supplierId: resolvedSupplierId },
+          include: { supplier: true, lines: { include: { material: true } } },
+        })
+        return reply.code(201).send(saved)
+      }
+      return reply.code(201).send(purchase)
     } catch (e: any) {
       return reply.code(400).send({ message: e.message })
     }
@@ -43,11 +70,50 @@ export async function purchasesRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const parsed = savePurchaseSchema.safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ errors: parsed.error.flatten() })
+
+    const { supplierId, supplierName, ...rest } = parsed.data
+    const hasSupplierChange = supplierId !== undefined || supplierName !== undefined
+    const resolvedSupplierId = hasSupplierChange
+      ? await resolveSupplierId(supplierId, supplierName)
+      : undefined
+
     try {
-      return await updatePurchase(Number(id), parsed.data)
+      const updated = await updatePurchase(Number(id), rest)
+      if (hasSupplierChange) {
+        const saved = await prisma.purchase.update({
+          where: { id: Number(id) },
+          data: { supplierId: resolvedSupplierId ?? null },
+          include: { supplier: true, lines: { include: { material: true } } },
+        })
+        return saved
+      }
+      return updated
     } catch (e: any) {
       return reply.code(400).send({ message: e.message })
     }
+  })
+
+  app.patch('/:id/supplier', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = (request.body ?? {}) as {
+      supplierId?: number | null
+      supplierName?: string | null
+    }
+
+    const purchase = await prisma.purchase.findUnique({
+      where: { id: Number(id) },
+    })
+    if (!purchase) {
+      return reply.code(404).send({ message: 'Закупка не найдена' })
+    }
+
+    const supplierId = await resolveSupplierId(body.supplierId, body.supplierName)
+
+    return prisma.purchase.update({
+      where: { id: Number(id) },
+      data: { supplierId },
+      include: { supplier: true, lines: { include: { material: true } } },
+    })
   })
 
   app.post('/:id/receive', async (request, reply) => {

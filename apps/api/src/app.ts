@@ -11,6 +11,7 @@ import { productTemplatesRoutes } from './modules/product-templates/product-temp
 import { productsRoutes } from './modules/products/products.routes'
 import { salesRoutes } from './modules/sales/sales.routes'
 import { uploadsRoutes } from './modules/uploads/uploads.routes'
+import { suppliersRoutes } from './modules/suppliers/suppliers.routes'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const uploadsDir = path.resolve(__dirname, '../data/uploads')
@@ -34,6 +35,7 @@ export function buildApp() {
   app.register(productsRoutes, { prefix: '/api/products' })
   app.register(salesRoutes, { prefix: '/api/sales' })
   app.register(uploadsRoutes, { prefix: '/api/uploads' })
+  app.register(suppliersRoutes, { prefix: '/api/suppliers' })
 
   return app
 }

@@ -19,7 +19,8 @@ export interface PurchaseLine {
 export interface Purchase {
   id: number
   number: string
-  supplierId: number | null
+  supplierId?: number | null
+  supplier?: { id: number; name: string } | null
   purchaseDate: string
   status: PurchaseStatus
   deliveryTotal: number
