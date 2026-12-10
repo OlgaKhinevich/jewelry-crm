@@ -1,8 +1,8 @@
 <script setup lang="ts">
-  import { computed, onMounted, ref } from 'vue'
+  import { computed, h, onMounted, ref } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import {
-    NButton, NCard, NForm, NFormItem, NInput, NInputNumber, NSelect, NSpace, NTag, useMessage,
+    NAlert, NButton, NCard, NForm, NFormItem, NInput, NInputNumber, NSelect, NSpace, NTag, useMessage,
   } from 'naive-ui'
   import { getMaterials } from '../entities/material/api'
   import type { Material } from '../entities/material/types'
@@ -20,6 +20,8 @@
 
   type EditableLine = { materialId: number | null; qty: number; lineTotal: number }
 
+  const apiOrigin = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api').replace(/\/api$/, '')
+
   const route = useRoute()
   const router = useRouter()
   const message = useMessage()
@@ -31,6 +33,9 @@
   const error = ref<string | null>(null)
   const status = ref<string>('DRAFT')
   const materials = ref<Material[]>([])
+
+  // принятая закупка только для чтения (кроме поставщика)
+  const isLocked = computed(() => status.value === 'RECEIVED')
 
   const suppliers = ref<SupplierOption[]>([])
   const supplierValue = ref<number | string | null>(null)
@@ -52,11 +57,56 @@
     return [m.name, m.kind, m.category, m.shape, m.finish, m.size, m.color].filter(Boolean).join(' · ') || m.sku
   }
 
+  const materialMap = computed(() => new Map(materials.value.map((m) => [m.id, m])))
+
   const materialOptions = computed(() =>
-    materials.value.map((m) => ({ label: materialLabel(m), value: m.id })),
+    materials.value.map((m) => ({
+      label: materialLabel(m),
+      value: m.id,
+      photoUrl: m.photoUrl ?? null,
+    })),
   )
 
-  const materialMap = computed(() => new Map(materials.value.map((m) => [m.id, m])))
+  // опции для конкретной строки: уже выбранные в других строках материалы исключаются
+  function materialOptionsFor(index: number) {
+    const used = new Set(
+      form.value.lines
+        .filter((_, i) => i !== index)
+        .map((l) => l.materialId)
+        .filter((v): v is number => v != null),
+    )
+    return materialOptions.value.filter((o) => !used.has(o.value))
+  }
+
+  // миниатюра в выпадающем списке и в выбранном значении
+  function renderMaterialLabel(option: any) {
+    const src = option.photoUrl ? `${apiOrigin}${option.photoUrl}` : ''
+    return h('div', { style: 'display:flex;align-items:center;gap:8px;min-width:0' }, [
+      src
+        ? h('img', {
+            src,
+            style: 'width:26px;height:26px;object-fit:cover;border-radius:4px;flex:none',
+          })
+        : h('div', {
+            style: 'width:26px;height:26px;border-radius:4px;background:#f3f4f6;flex:none',
+          }),
+      h('span', { style: 'white-space:normal;line-height:1.3' }, option.label),
+    ])
+  }
+
+  function materialOf(materialId: number | null) {
+    return materialId ? materialMap.value.get(materialId) : undefined
+  }
+
+  function materialName(materialId: number | null) {
+    const m = materialOf(materialId)
+    return m ? materialLabel(m) : '—'
+  }
+
+  function materialPhoto(materialId: number | null) {
+    const m = materialOf(materialId)
+    return m?.photoUrl ? `${apiOrigin}${m.photoUrl}` : ''
+  }
 
   function getUnit(materialId: number | null) {
     if (!materialId) return 'ед.'
@@ -236,13 +286,15 @@
     <n-space justify="space-between" align="center" style="margin-bottom: 16px">
       <n-space align="center">
         <h1 style="margin: 0">{{ isNew ? 'Новая закупка' : `Закупка ${form.number}` }}</h1>
-        <n-tag v-if="!isNew" :bordered="false">{{ status }}</n-tag>
+        <n-tag v-if="!isNew" :bordered="false" :type="isLocked ? 'success' : 'warning'">
+          {{ status }}
+        </n-tag>
       </n-space>
       <n-space>
         <n-button @click="router.push('/purchases')">К списку</n-button>
-        <n-button v-if="!isNew && status !== 'RECEIVED'" tertiary type="error" @click="remove">Удалить</n-button>
-        <n-button type="primary" :loading="saving" :disabled="status === 'RECEIVED'" @click="save">Сохранить</n-button>
-        <n-button v-if="!isNew" type="success" :loading="receiving" :disabled="status === 'RECEIVED'" @click="receive">
+        <n-button v-if="!isNew && !isLocked" tertiary type="error" @click="remove">Удалить</n-button>
+        <n-button type="primary" :loading="saving" :disabled="isLocked" @click="save">Сохранить</n-button>
+        <n-button v-if="!isNew" type="success" :loading="receiving" :disabled="isLocked" @click="receive">
           Принять на склад
         </n-button>
       </n-space>
@@ -250,14 +302,24 @@
 
     <p v-if="error" style="color: #d03050; margin-bottom: 16px">{{ error }}</p>
 
+    <n-alert v-if="isLocked" type="success" :bordered="false" style="margin-bottom: 16px">
+      Закупка принята на склад — позиции только для просмотра. Изменить можно только поставщика
+      и дату/комментарий шапки через повторное сохранение (недоступно).
+    </n-alert>
+
     <n-card style="margin-bottom: 16px">
       <n-form label-placement="top">
         <n-space wrap>
           <n-form-item label="Номер закупки" style="width: 200px">
-            <n-input v-model:value="form.number" placeholder="PUR-001" />
+            <n-input v-model:value="form.number" :readonly="isLocked" placeholder="PUR-001" />
           </n-form-item>
           <n-form-item label="Дата" style="width: 170px">
-            <input v-model="form.purchaseDate" type="date" class="native-input" />
+            <input
+              v-model="form.purchaseDate"
+              type="date"
+              class="native-input"
+              :disabled="isLocked"
+            />
           </n-form-item>
           <n-form-item label="Поставщик" style="width: 260px">
             <n-select
@@ -272,13 +334,23 @@
             />
           </n-form-item>
           <n-form-item label="Стоимость доставки, ₽" style="width: 200px">
-            <n-input-number v-model:value="form.deliveryTotal" :min="0" style="width: 100%" />
+            <n-input-number
+              v-model:value="form.deliveryTotal"
+              :min="0"
+              :disabled="isLocked"
+              style="width: 100%"
+            />
           </n-form-item>
         </n-space>
         <n-form-item label="Комментарий">
-          <n-input v-model:value="form.comment" type="textarea" placeholder="Магазин, ссылка, примечание" />
+          <n-input
+            v-model:value="form.comment"
+            type="textarea"
+            :readonly="isLocked"
+            placeholder="Магазин, ссылка, примечание"
+          />
         </n-form-item>
-        <div v-if="!isNew" style="font-size: 12px; opacity: 0.65">
+        <div v-if="!isNew && !isLocked" style="font-size: 12px; opacity: 0.65">
           Поставщик сохраняется сразу при выборе — это работает и у принятой закупки.
         </div>
       </n-form>
@@ -297,19 +369,39 @@
 
       <div v-for="(line, index) in form.lines" :key="index" class="line-row">
         <div class="line-grid">
-          <n-select
-            v-model:value="line.materialId"
-            :options="materialOptions"
-            filterable
-            placeholder="Выберите материал"
-          />
+          <!-- материал: заблокировано — текст с миниатюрой -->
+          <div v-if="isLocked" class="cell-material">
+            <span class="pos-no">{{ index + 1 }}.</span>
+            <img v-if="materialPhoto(line.materialId)" :src="materialPhoto(line.materialId)" class="thumb" />
+            <span>{{ materialName(line.materialId) }}</span>
+          </div>
+          <!-- материал: выбор -->
+          <div v-else class="cell-material">
+            <span class="pos-no">{{ index + 1 }}.</span>
+            <n-select
+              v-model:value="line.materialId"
+              :options="materialOptionsFor(index)"
+              :render-label="renderMaterialLabel"
+              filterable
+              placeholder="Выберите материал"
+              style="flex: 1; min-width: 0"
+            />
+          </div>
 
-          <div class="input-with-unit">
+          <!-- количество -->
+          <div v-if="isLocked" class="calc">
+            {{ line.qty }} {{ getUnit(line.materialId) }}
+          </div>
+          <div v-else class="input-with-unit">
             <n-input-number v-model:value="line.qty" :min="0.001" style="width: 100%" />
             <span class="unit">{{ getUnit(line.materialId) }}</span>
           </div>
 
-          <div class="input-with-unit">
+          <!-- сумма за позицию -->
+          <div v-if="isLocked" class="calc">
+            {{ Number(line.lineTotal).toFixed(2) }} ₽
+          </div>
+          <div v-else class="input-with-unit">
             <n-input-number v-model:value="line.lineTotal" :min="0" style="width: 100%" />
             <span class="unit">₽</span>
           </div>
@@ -320,15 +412,18 @@
             {{ previewLines[index]?.landedUnitCost.toFixed(2) }} ₽/{{ getUnit(line.materialId) }}
           </div>
 
-          <n-button tertiary :disabled="status === 'RECEIVED'" @click="removeLine(index)">
-            Удалить
-          </n-button>
+          <n-button v-if="!isLocked" tertiary @click="removeLine(index)">Удалить</n-button>
+          <div v-else></div>
         </div>
       </div>
 
-      <n-space style="margin-top: 12px">
-        <n-button :disabled="status === 'RECEIVED'" @click="addLine">Добавить позицию</n-button>
+      <n-space v-if="!isLocked" style="margin-top: 12px">
+        <n-button @click="addLine">Добавить позицию</n-button>
       </n-space>
+
+      <p v-if="!form.lines.length" style="color: #6b7280; font-size: 13px; margin-top: 12px">
+        Позиций пока нет — нажмите «Добавить позицию».
+      </p>
 
       <div class="totals">
         <div>Сумма товаров: <b>{{ totals.subtotal.toFixed(2) }} ₽</b></div>
@@ -356,6 +451,25 @@
     grid-template-columns: 2.2fr 140px 160px 130px 110px 150px 100px;
     gap: 8px;
     align-items: center;
+  }
+  .cell-material {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .pos-no {
+    font-size: 12px;
+    color: #9ca3af;
+    min-width: 18px;
+    flex: none;
+  }
+  .thumb {
+    width: 28px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 4px;
+    flex: none;
   }
   .input-with-unit {
     display: flex;
@@ -386,5 +500,9 @@
     border-radius: 3px;
     padding: 0 12px;
     font: inherit;
+  }
+  .native-input:disabled {
+    background: #f5f5f5;
+    color: #9ca3af;
   }
 </style>
